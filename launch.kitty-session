@@ -3,4 +3,5 @@ new_tab terminal
 launch bash
 cd /home/cody/workspaces/github/CodyBense/bookreader-rs
 new_tab yazi
+cd /home/cody/workspaces/github/CodyBense/bookreader-rs
 launch yazi
