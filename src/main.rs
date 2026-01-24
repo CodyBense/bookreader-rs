@@ -1,7 +1,5 @@
-use std::rc::Rc;
-
 use color_eyre::Result;
-use crossterm::event::{self, Event};
+use crossterm::event::{self, Event, KeyCode};
 use ratatui::{
     self,
     layout::{Constraint, Direction, Layout, Rect},
@@ -9,6 +7,62 @@ use ratatui::{
     widgets::{Block, Borders, List, ListDirection, ListState, Paragraph},
     DefaultTerminal, Frame,
 };
+use std::rc::Rc;
+
+struct App {
+    books: Vec<String>,
+    list_state: ListState,
+}
+
+impl App {
+    fn new() -> Self {
+        let mut list_state = ListState::default();
+        list_state.select(Some(0));
+
+        App {
+            books: vec![
+                "book 1".to_string(),
+                "book 2".to_string(),
+                "book 3".to_string(),
+                "book 4".to_string(),
+                "book 5".to_string(),
+            ],
+            list_state,
+        }
+    }
+
+    fn next(&mut self) {
+        let i = match self.list_state.selected() {
+            Some(i) => {
+                if i >= self.books.len() - 1 {
+                    0
+                } else {
+                    i + 1
+                }
+            }
+            None => 0,
+        };
+        self.list_state.select(Some(i));
+    }
+
+    fn previous(&mut self) {
+        let i = match self.list_state.selected() {
+            Some(i) => {
+                if i == 0 {
+                    self.books.len() - 1
+                } else {
+                    i - 1
+                }
+            }
+            None => 0,
+        };
+        self.list_state.select(Some(i));
+    }
+
+    fn selected_book(&mut self) -> Option<&String> {
+        self.list_state.selected().map(|i| &self.books[i])
+    }
+}
 
 fn render_top_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
     let top_layer = Layout::default()
@@ -27,17 +81,15 @@ fn render_top_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
     );
 }
 
-fn render_middle_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
+fn render_middle_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>, app: &mut App) {
     let middle_layout = Layout::default()
         .direction(Direction::Horizontal)
         .margin(0)
         .constraints(vec![Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(outer_layout[1]);
 
-    let mut state = ListState::default();
-    let items = ["book 1", "book 2", "book 3", "book 4", "book 5"];
     frame.render_stateful_widget(
-        List::new(items)
+        List::new(app.books.clone())
             .block(
                 Block::new()
                     .title("Book List")
@@ -45,25 +97,19 @@ fn render_middle_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
                     .fg(Color::Blue)
                     .borders(Borders::ALL),
             )
-            .highlight_style(Style::new().reversed())
-            .highlight_symbol(">>")
+            .highlight_style(Style::new().italic().fg(Color::LightGreen))
+            .highlight_symbol(">> ")
             .repeat_highlight_symbol(true)
             .direction(ListDirection::TopToBottom),
         middle_layout[0],
-        &mut state,
+        &mut app.list_state,
     );
-    // frame.render_widget(
-    //     Paragraph::new("").block(
-    //         Block::new()
-    //             .title("Book list")
-    //             .bold()
-    //             .fg(Color::Blue)
-    //             .borders(Borders::ALL),
-    //     ),
-    //     middle_layout[0],
-    // );
+    let preview_text = app
+        .selected_book()
+        .map(|book| format!("Selected: {}\n\nBook content would go here...", book))
+        .unwrap_or_else(|| "No book selected".to_string());
     frame.render_widget(
-        Paragraph::new("").block(
+        Paragraph::new(preview_text).block(
             Block::new()
                 .title("Preview")
                 .bold()
@@ -80,7 +126,7 @@ fn render_bottom_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
         .constraints(vec![Constraint::Fill(1)])
         .split(outer_layout[2]);
     frame.render_widget(
-        Paragraph::new("(q)uit").block(
+        Paragraph::new("(q)uit | (j/k) up/down | (Enter) select").block(
             Block::new()
                 .title("Key binds")
                 .bold()
@@ -100,23 +146,28 @@ fn main() -> Result<()> {
 }
 
 fn run(mut terminal: DefaultTerminal) -> Result<()> {
+    let mut app = App::new();
+
     loop {
-        terminal.draw(render)?;
+        terminal.draw(|frame| render(frame, &mut app))?;
+
         if let Event::Key(key) = event::read()? {
             match key.code {
-                event::KeyCode::Char(c) => {
-                    if c == 'q' {
-                        break Ok(());
+                KeyCode::Char('q') => break Ok(()),
+                KeyCode::Down | KeyCode::Char('j') => app.next(),
+                KeyCode::Up | KeyCode::Char('k') => app.previous(),
+                KeyCode::Enter => {
+                    if let Some(book) = app.selected_book() {
+                        // open book view here
                     }
                 }
-
                 _ => {}
             }
         }
     }
 }
 
-fn render(frame: &mut Frame) {
+fn render(frame: &mut Frame, app: &mut App) {
     let outer_layout = Layout::default()
         .direction(Direction::Vertical)
         .margin(0)
@@ -128,6 +179,6 @@ fn render(frame: &mut Frame) {
         .split(frame.area());
 
     render_top_layer(frame, &outer_layout);
-    render_middle_layer(frame, &outer_layout);
+    render_middle_layer(frame, &outer_layout, app);
     render_bottom_layer(frame, &outer_layout);
 }
