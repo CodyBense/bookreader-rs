@@ -7,7 +7,7 @@ use ratatui::{
     widgets::{Block, Borders, List, ListDirection, ListState, Paragraph},
     DefaultTerminal, Frame,
 };
-use std::rc::Rc;
+use std::{env, fs, rc::Rc};
 
 struct App {
     books: Vec<String>,
@@ -20,13 +20,7 @@ impl App {
         list_state.select(Some(0));
 
         App {
-            books: vec![
-                "book 1".to_string(),
-                "book 2".to_string(),
-                "book 3".to_string(),
-                "book 4".to_string(),
-                "book 5".to_string(),
-            ],
+            books: fill_list().expect("No books"),
             list_state,
         }
     }
@@ -135,6 +129,23 @@ fn render_bottom_layer(frame: &mut Frame, outer_layout: &Rc<[Rect]>) {
         ),
         bottom_layer[0],
     );
+}
+
+fn fill_list() -> Result<Vec<String>> {
+    let mut books = Vec::new();
+    let home = env::var("HOME").expect("HOME not set");
+
+    for entry in fs::read_dir(format!("{}/Documents/bookreader-rs/books", home))? {
+        let entry = entry?;
+        let path = entry.path();
+        if let Some(name) = path.file_name() {
+            let name = name.to_string_lossy().to_string();
+            let split_name: Vec<&str> = name.split(".").collect();
+            books.push(split_name[0].to_string());
+        }
+    }
+
+    return Ok(books);
 }
 
 fn main() -> Result<()> {
