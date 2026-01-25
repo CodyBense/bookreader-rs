@@ -12,6 +12,7 @@ use std::{env, fs, rc::Rc};
 struct App {
     books: Vec<String>,
     list_state: ListState,
+    //
 }
 
 impl App {
